@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapelão — Adesivos da Roleta</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* ═══════════════════════════════════════════════════════════════════
+       ADESIVOS DA ROLETA
+       Duas peles no mesmo documento: o painel de controle é escuro como o
+       resto do sistema, e a folha é clara porque vai pra impressora. Chapa
+       escura em papel adesivo gasta um cartucho por folha e ainda borra.
+       ═══════════════════════════════════════════════════════════════════ */
+
+    .ad-wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+
+    .ad-grid { display: grid; grid-template-columns: 340px 1fr; gap: 24px; align-items: start; }
+    @media (max-width: 900px) { .ad-grid { grid-template-columns: 1fr; } }
+
+    .ad-painel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      position: sticky;
+      top: 16px;
+    }
+    @media (max-width: 900px) { .ad-painel { position: static; } }
+
+    .ad-campo { margin-bottom: 14px; }
+    .ad-campo label {
+      display: block;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      color: var(--text-2);
+      margin-bottom: 6px;
+    }
+    .ad-campo .ajuda { font-size: 11.5px; color: var(--text-3); margin-top: 5px; line-height: 1.45; }
+
+    .ad-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .ad-check {
+      display: flex; align-items: center; gap: 9px;
+      font-size: 13px; color: var(--text-2); margin-bottom: 14px;
+    }
+    .ad-check input { width: 17px; height: 17px; accent-color: var(--gold); }
+
+    /* Leitura técnica: é o que diz se o QR vai ler no celular velho. */
+    .ad-medidas {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 13px;
+      margin: 16px 0;
+      font-size: 12.5px;
+      line-height: 1.75;
+      color: var(--text-2);
+    }
+    .ad-medidas b { color: var(--text); font-weight: 700; }
+    .ad-medidas .linha { display: flex; justify-content: space-between; gap: 10px; }
+
+    .ad-alerta {
+      border-radius: var(--radius-sm);
+      padding: 11px 13px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      margin-bottom: 14px;
+    }
+    .ad-alerta.erro  { background: rgba(224,67,63,.12);  border: 1px solid var(--red-2);  color: #FFB4B1; }
+    .ad-alerta.aviso { background: rgba(255,199,40,.11); border: 1px solid var(--gold-deep); color: #FFE08A; }
+    .ad-alerta.ok    { background: rgba(52,211,153,.11); border: 1px solid #34D399; color: #9EEBCD; }
+
+    .ad-url-final {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      word-break: break-all;
+      color: var(--gold);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-top: 6px;
+    }
+
+    .btn-imprimir {
+      width: 100%;
+      background: linear-gradient(180deg, var(--gold) 0%, var(--gold-2) 100%);
+      color: #2A1D00;
+      border: none;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 900;
+      padding: 15px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+    .btn-imprimir:disabled { opacity: .4; cursor: not-allowed; filter: grayscale(.6); }
+
+    .ad-previa-titulo {
+      font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--text-3); margin-bottom: 10px;
+    }
+
+    /* ─── A FOLHA ─────────────────────────────────────────────────────── */
+    /* Na tela ela aparece como uma folha branca sobre o fundo escuro, com a
+       mesma proporção do A4, pra o que se vê ser o que sai impresso.        */
+
+    .folha {
+      background: #fff;
+      width: 210mm;
+      min-height: 297mm;
+      padding: 8mm;
+      display: grid;
+      gap: 0;
+      align-content: start;
+      transform-origin: top left;
+      box-shadow: 0 10px 40px rgba(0,0,0,.5);
+    }
+
+    .folha-escala { overflow: auto; }
+
+    /* ─── O ADESIVO ───────────────────────────────────────────────────── */
+
+    /* TUDO dentro do adesivo é medido em `em`, e o `font-size` da peça é
+       definido pelo JS a partir da altura da célula. Com medidas fixas em mm
+       o formato pequeno estourava: a arte era desenhada pro médio e o texto
+       vazava por baixo sem aviso. Em `em`, mudar de 8 pra 24 por folha só
+       encolhe a peça inteira, proporcional. */
+    .adesivo {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      padding: 1.3em 1.45em;
+      color: #1E1710;
+      background: #fff;
+      overflow: hidden;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .adesivo.corte { outline: 0.2mm dashed #C9C2B8; outline-offset: -0.1mm; }
+
+    /* Faixa do sombrero no topo — identidade da marca numa tira fina, sem
+       gastar cartucho com fundo chapado. */
+    /* Uma caixa só com gradiente de paradas duras, em vez de dois elementos
+       empilhados: com ::after posicionado por cima, qualquer arredondamento
+       de subpixel na impressão deixava um fio branco entre as faixas. */
+    .ad-faixa {
+      position: absolute; top: 0; left: 0; right: 0; height: 0.82em;
+      background: linear-gradient(#C8102E 0 0.5em, #1B4D3E 0.5em 0.82em);
+    }
+
+    .ad-topo {
+      display: flex; align-items: center; gap: 0.45em;
+      margin-top: 0.5em; margin-bottom: 0.5em;
+    }
+    .ad-topo svg { width: 1.95em; height: auto; flex: none; }
+    .ad-marca {
+      font-size: 0.8em; font-weight: 900; letter-spacing: .16em;
+      text-transform: uppercase; color: #C8102E; line-height: 1.1;
+    }
+
+    .ad-corpo { display: flex; gap: 1.1em; flex: 1; align-items: stretch; min-height: 0; }
+    .ad-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+    /* A linha do nome. É o único ponto do adesivo que existe pra ser
+       preenchido à mão, então tem que ser a coisa mais evidente da peça:
+       linha grossa, espaço alto o bastante pra caber letra de marcador.
+       Ocupa a LARGURA INTEIRA, acima do QR — dividindo espaço com o QR ela
+       ficava com 19mm, onde não cabe um nome escrito a marcador, e a peça
+       inteira existe pra esse nome ser escrito.
+       A vírgula fica colada no fim da linha, e não abrindo a frase seguinte:
+       "____," + "tem um presente" lê como uma frase só; uma linha começando
+       com vírgula solta parece erro de impressão. */
+    /* A margem de baixo abre espaço pra dica "escreva o nome aqui", que fica
+       posicionada fora do fluxo, logo abaixo da linha. */
+    .ad-nome { display: flex; align-items: flex-end; gap: 0.2em; margin-bottom: 1.15em; }
+
+    .ad-nome-linha {
+      flex: 1;
+      border-bottom: 0.15em solid #1E1710;
+      height: 2.4em;
+      position: relative;
+    }
+    /* A dica fica ABAIXO da linha, não dentro dela: acima da linha é onde a
+       marca do marcador vai passar, e o texto ficaria riscado por baixo do
+       nome escrito à mão. */
+    .ad-nome-linha::after {
+      content: 'escreva o nome aqui';
+      position: absolute; left: 0.15em; top: 100%; margin-top: 0.12em;
+      font-size: 0.55em; letter-spacing: .08em; text-transform: uppercase;
+      color: #C9C2B8; font-weight: 700; white-space: nowrap;
+    }
+
+    .ad-nome-virgula { font-size: 1.6em; font-weight: 800; line-height: 0.85; flex: none; }
+
+    .ad-frase { font-size: 1em; font-weight: 600; line-height: 1.26; color: #3A2E22; }
+    .ad-cta {
+      font-size: 1.38em; font-weight: 900; line-height: 1.08;
+      color: #C8102E; margin-top: auto; padding-top: 0.35em;
+    }
+
+    .ad-qr { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; }
+    .ad-qr svg { display: block; shape-rendering: crispEdges; }
+    .ad-qr-legenda {
+      font-size: 0.66em; font-weight: 700; text-align: center; margin-top: 0.3em;
+      color: #6B5B4A; line-height: 1.2;
+    }
+
+    /* ─── IMPRESSÃO ───────────────────────────────────────────────────── */
+
+    @page { size: A4 portrait; margin: 8mm; }
+
+    @media print {
+      /* Sem isso o navegador "economiza" tinta e some com a faixa vermelha
+         e com o vermelho da chamada — o adesivo sai cinza. */
+      html, body {
+        background: #fff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .nao-imprime { display: none !important; }
+      .ad-wrap { max-width: none; padding: 0; }
+      .ad-grid { display: block; }
+      .folha-escala { overflow: visible; }
+      .folha {
+        width: auto; min-height: 0; padding: 0;
+        box-shadow: none; transform: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="painel-header nao-imprime">
+    <div class="painel-brand">
+      <span>🎩</span>
+      <span class="painel-titulo">Adesivos da Roleta</span>
+    </div>
+    <div class="painel-header-right">
+      <a href="/" class="btn-admin-link">📦 Pedidos</a>
+    </div>
+  </header>
+
+  <div class="ad-wrap">
+    <div class="ad-grid">
+
+      <!-- ─── CONTROLES ─────────────────────────────────────────────── -->
+      <aside class="ad-painel nao-imprime">
+
+        <div class="ad-campo">
+          <label for="f-url">Endereço da roleta</label>
+          <input type="url" id="f-url" class="input-field" placeholder="https://roleta.chapelao.com.br" autocomplete="off">
+          <div class="ajuda">Sem isso o QR não leva a lugar nenhum. Cole o endereço que a roleta ganhou na Vercel.</div>
+        </div>
+
+        <div class="ad-dupla">
+          <div class="ad-campo">
+            <label for="f-origem">Origem</label>
+            <select id="f-origem" class="input-field">
+              <option value="ifood">iFood</option>
+              <option value="direto">Entrega direta</option>
+              <option value="salao">Salão</option>
+              <option value="outro">Outro</option>
+            </select>
+          </div>
+          <div class="ad-campo">
+            <label for="f-lote">Lote</label>
+            <input type="text" id="f-lote" class="input-field" value="001" maxlength="12" autocomplete="off">
+          </div>
+        </div>
+        <div class="ad-campo" style="margin-top:-8px">
+          <div class="ajuda">O lote separa uma leva de adesivos da outra. Sem ele não dá pra comparar a versão A com a B depois.</div>
+        </div>
+
+        <div class="ad-campo">
+          <label for="f-formato">Adesivos por folha</label>
+          <select id="f-formato" class="input-field">
+            <option value="2x4">8 por folha — 97 × 70 mm (grande)</option>
+            <option value="3x5" selected>15 por folha — 64 × 56 mm (médio)</option>
+            <option value="4x6">24 por folha — 48 × 46 mm (pequeno)</option>
+            <option value="custom">Personalizado…</option>
+          </select>
+        </div>
+
+        <div class="ad-dupla" id="box-custom" style="display:none">
+          <div class="ad-campo">
+            <label for="f-cols">Colunas</label>
+            <input type="number" id="f-cols" class="input-field" value="3" min="1" max="8">
+          </div>
+          <div class="ad-campo">
+            <label for="f-rows">Linhas</label>
+            <input type="number" id="f-rows" class="input-field" value="5" min="1" max="10">
+          </div>
+        </div>
+
+        <div class="ad-dupla">
+          <div class="ad-campo">
+            <label for="f-qtd">Quantidade</label>
+            <input type="number" id="f-qtd" class="input-field" value="15" min="1" max="600">
+          </div>
+          <div class="ad-campo">
+            <label for="f-ec">Correção de erro</label>
+            <select id="f-ec" class="input-field">
+              <option value="L">L — 7%</option>
+              <option value="M" selected>M — 15%</option>
+              <option value="Q">Q — 25%</option>
+              <option value="H">H — 30%</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="ad-check">
+          <input type="checkbox" id="f-corte" checked>
+          <span>Mostrar guias de corte</span>
+        </label>
+
+        <div class="ad-medidas" id="medidas"></div>
+        <div id="avisos"></div>
+
+        <button class="btn-imprimir" id="btn-imprimir" onclick="window.print()">🖨️ Imprimir</button>
+      </aside>
+
+      <!-- ─── PRÉVIA ────────────────────────────────────────────────── -->
+      <main>
+        <div class="ad-previa-titulo nao-imprime" id="previa-titulo">Prévia</div>
+        <div class="folha-escala" id="folha-escala">
+          <div class="folha" id="folha"></div>
+        </div>
+      </main>
+
+    </div>
+  </div>
+
+  <script src="vendor/qrcode.js"></script>
+  <script src="adesivos.js"></script>
+</body>
+</html>

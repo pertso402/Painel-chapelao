@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/adesivos", "destination": "/adesivos.html" },
     { "source": "/admin", "destination": "/admin.html" },
     { "source": "/", "destination": "/index.html" }
   ]
