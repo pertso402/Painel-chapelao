@@ -133,10 +133,19 @@ function montarUrl(c) {
    medido em `em`, então este número sozinho encolhe ou cresce a arte inteira
    sem quebrar proporção. 5,5% da altura foi o valor em que a copy ocupa bem
    o espaço sem encostar na borda no formato pequeno. */
-function adesivoHtml(c, svgQr, qrMm, celH) {
+function adesivoHtml(c, svgQr, qrMm, celH, semQr = false) {
   const base = (celH * 0.055).toFixed(2)
+
+  // Sem endereço da roleta não existe QR pra gerar. Em vez de deixar a prévia
+  // vazia — que foi lida como "a página não abre" —, mostra o adesivo com o
+  // lugar do QR marcado. Assim dá pra escolher formato e conferir a arte antes
+  // de ter o endereço, e fica óbvio o que falta.
+  const areaQr = semQr
+    ? `<div class="qr-vazio" style="width:${qrMm}mm;height:${qrMm}mm">QR<br>aqui</div>`
+    : `<div style="width:${qrMm}mm;height:${qrMm}mm">${svgQr}</div>`
+
   return `
-    <div class="adesivo${c.corte ? ' corte' : ''}" style="font-size:${base}mm">
+    <div class="adesivo${c.corte ? ' corte' : ''}${semQr ? ' sem-qr' : ''}" style="font-size:${base}mm">
       <div class="ad-faixa"></div>
       <div class="ad-topo">
         ${SOMBRERO}
@@ -151,7 +160,7 @@ function adesivoHtml(c, svgQr, qrMm, celH) {
           <div class="ad-cta">Gira e descobre.</div>
         </div>
         <div class="ad-qr">
-          <div style="width:${qrMm}mm;height:${qrMm}mm">${svgQr}</div>
+          ${areaQr}
           <div class="ad-qr-legenda">Aponte a câmera</div>
         </div>
       </div>
@@ -179,8 +188,16 @@ function render() {
   if (!url) {
     avisos.push(['erro', c.url
       ? 'Endereço inválido. Precisa começar com <b>https://</b>.'
-      : 'Preencha o <b>endereço da roleta</b>. Sem ele o QR não leva a lugar nenhum — e uma folha impressa assim é folha perdida.'])
-    el('folha-escala').innerHTML = ''
+      : 'Preencha o <b>endereço da roleta</b> aí em cima. Sem ele o QR não leva a lugar nenhum — e uma folha impressa assim é folha perdida.'])
+
+    // Mostra a arte mesmo assim, em modo demonstração. Antes a prévia ficava
+    // com altura zero e a página parecia não ter aberto.
+    medidas = `
+      <div class="linha"><span>Adesivo</span><b>${celW.toFixed(1)} × ${celH.toFixed(1)} mm</b></div>
+      <div class="linha"><span>Por folha</span><b>${c.cols * c.rows}</b></div>
+      <div class="linha" style="color:var(--text-3)">QR entra quando o endereço for preenchido.</div>`
+
+    montarFolhas(c, null, qrMm, 1, celH, true)
   } else {
     const { svg, modulos, lado } = qrSvg(url, c.ec)
     const moduloMm = qrMm / lado
@@ -210,18 +227,25 @@ function render() {
   el('avisos').innerHTML = avisos
     .map(([t, m]) => `<div class="ad-alerta ${t}">${m}</div>`).join('')
   el('btn-imprimir').disabled = !podeImprimir
-  el('previa-titulo').textContent = url ? `Prévia · ${c.qtd} adesivo${c.qtd > 1 ? 's' : ''}` : 'Prévia'
+
+  // A classe no body é o que a regra de @media print usa pra trocar a folha
+  // pelo aviso, caso alguém tente Ctrl+P sem endereço preenchido.
+  document.body.classList.toggle('sem-endereco', !url)
+
+  el('previa-titulo').textContent = url
+    ? `Prévia · ${c.qtd} adesivo${c.qtd > 1 ? 's' : ''}`
+    : 'Prévia — exemplo, o QR entra depois'
 }
 
-function montarFolhas(c, svg, qrMm, folhas, celH) {
+function montarFolhas(c, svg, qrMm, folhas, celH, semQr = false) {
   const porFolha = c.cols * c.rows
-  const html = adesivoHtml(c, svg, qrMm, celH)
+  const html = adesivoHtml(c, svg, qrMm, celH, semQr)
   const partes = []
 
   for (let f = 0; f < folhas; f++) {
-    const nesta = Math.min(porFolha, c.qtd - f * porFolha)
+    const nesta = semQr ? porFolha : Math.min(porFolha, c.qtd - f * porFolha)
     partes.push(
-      `<div class="folha" style="grid-template-columns:repeat(${c.cols},1fr);`
+      `<div class="folha${semQr ? ' sem-qr' : ''}" style="grid-template-columns:repeat(${c.cols},1fr);`
       + `grid-auto-rows:${(AREA_H / c.rows).toFixed(2)}mm;`
       + `${f < folhas - 1 ? 'break-after:page;page-break-after:always;' : ''}">`
       + html.repeat(nesta)

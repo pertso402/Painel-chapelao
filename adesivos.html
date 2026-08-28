@@ -213,6 +213,40 @@
       color: #6B5B4A; line-height: 1.2;
     }
 
+    /* ─── MODO DEMONSTRAÇÃO (sem endereço da roleta) ──────────────────── */
+    /* A prévia antes ficava com altura zero, e a página parecia não ter
+       aberto. Agora a arte aparece na hora, com o lugar do QR marcado.     */
+
+    .qr-vazio {
+      display: grid;
+      place-items: center;
+      text-align: center;
+      border: 0.4mm dashed #B8791F;
+      border-radius: 1mm;
+      background: repeating-linear-gradient(45deg, rgba(184,121,31,.12) 0 2mm, transparent 2mm 4mm);
+      color: #A8721C;
+      font-size: 0.62em;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    /* Marca d'água: quem imprimir por Ctrl+P vê na folha que não vale. */
+    .adesivo.sem-qr::after {
+      content: 'EXEMPLO';
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      transform: rotate(-16deg);
+      font-size: 1.6em;
+      font-weight: 900;
+      letter-spacing: .2em;
+      color: rgba(200,16,46,.15);
+      pointer-events: none;
+    }
+
+    .aviso-nao-imprima { display: none; }
+
     /* ─── IMPRESSÃO ───────────────────────────────────────────────────── */
 
     @page { size: A4 portrait; margin: 8mm; }
@@ -232,6 +266,20 @@
       .folha {
         width: auto; min-height: 0; padding: 0;
         box-shadow: none; transform: none !important;
+      }
+
+      /* Trava final: o botão de imprimir já fica desativado sem endereço, mas
+         Ctrl+P ignora botão. Sem isto sairia uma folha de adesivo com QR
+         falso — e papel adesivo não volta pra bandeja. */
+      body.sem-endereco .folha { display: none !important; }
+      body.sem-endereco .aviso-nao-imprima {
+        display: block;
+        padding: 40mm 20mm;
+        text-align: center;
+        font-size: 5mm;
+        font-weight: 800;
+        line-height: 1.6;
+        color: #C8102E;
       }
     }
   </style>
@@ -330,6 +378,12 @@
       <!-- ─── PRÉVIA ────────────────────────────────────────────────── -->
       <main>
         <div class="ad-previa-titulo nao-imprime" id="previa-titulo">Prévia</div>
+
+        <p class="aviso-nao-imprima">
+          Preencha o endereço da roleta antes de imprimir.<br>
+          Estes adesivos são só um exemplo e o QR não existe.
+        </p>
+
         <div class="folha-escala" id="folha-escala">
           <div class="folha" id="folha"></div>
         </div>
