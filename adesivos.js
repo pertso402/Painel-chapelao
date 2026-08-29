@@ -135,7 +135,20 @@ function montarUrl(c) {
    medido em `em`, então este número sozinho encolhe ou cresce a arte inteira
    sem quebrar proporção. 5,5% da altura foi o valor em que a copy ocupa bem
    o espaço sem encostar na borda no formato pequeno. */
-function adesivoHtml(c, svgQr, qrMm, celH, semQr = false) {
+// Endereço curto e digitável, sem protocolo nem querystring. É a saída de
+// emergência de quem aponta a câmera e nada acontece — a câmera nativa de
+// muito Android não detecta QR sozinha (precisa do Lens ou de ter a opção
+// ligada), e sem isso essa pessoa some do funil na primeira etapa.
+// Perde-se o `lote` de quem digita, mas lead sem lote vale mais que lead
+// nenhum.
+function enderecoDigitavel(url) {
+  try {
+    const u = new URL(url);
+    return (u.host + u.pathname).replace(/\/$/, '');
+  } catch { return ''; }
+}
+
+function adesivoHtml(c, svgQr, qrMm, celH, semQr = false, urlLimpa = '') {
   const base = (celH * 0.055).toFixed(2)
 
   // Sem endereço da roleta não existe QR pra gerar. Em vez de deixar a prévia
@@ -166,6 +179,7 @@ function adesivoHtml(c, svgQr, qrMm, celH, semQr = false) {
           <div class="ad-qr-legenda">Aponte a câmera</div>
         </div>
       </div>
+      ${urlLimpa ? `<div class="ad-endereco">não abriu? entre em <b>${urlLimpa}</b></div>` : ''}
     </div>`
 }
 
@@ -191,8 +205,10 @@ function render() {
   //   largura — 0,55 da largura é o que sobra ao lado da coluna de texto.
   // Quem quer módulo maior de verdade troca o FORMATO, não este fator: menos
   // adesivos por folha é o que realmente aumenta o quadradinho.
+  // 0,55 e não 0,60 na altura: o rodapé com o endereço digitável passou a
+  // ocupar uma faixa embaixo, então o QR tem menos espaço vertical.
   const qrMm = Math.round(
-    Math.max(15, Math.min(celH * Math.min(c.fatorQr, 0.60), celW * 0.55)) * 10,
+    Math.max(15, Math.min(celH * Math.min(c.fatorQr, 0.62), celW * 0.55)) * 10,
   ) / 10
 
   const avisos = []
@@ -234,7 +250,7 @@ function render() {
     }
 
     podeImprimir = moduloMm >= MODULO_CRITICO
-    montarFolhas(c, svg, qrMm, folhas, celH)
+    montarFolhas(c, svg, qrMm, folhas, celH, false, enderecoDigitavel(url))
   }
 
   el('medidas').innerHTML = medidas
@@ -251,9 +267,9 @@ function render() {
     : 'Prévia — exemplo, o QR entra depois'
 }
 
-function montarFolhas(c, svg, qrMm, folhas, celH, semQr = false) {
+function montarFolhas(c, svg, qrMm, folhas, celH, semQr = false, urlLimpa = '') {
   const porFolha = c.cols * c.rows
-  const html = adesivoHtml(c, svg, qrMm, celH, semQr)
+  const html = adesivoHtml(c, svg, qrMm, celH, semQr, urlLimpa)
   const partes = []
 
   for (let f = 0; f < folhas; f++) {

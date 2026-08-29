@@ -213,6 +213,25 @@
       color: #6B5B4A; line-height: 1.2;
     }
 
+    /* Saída de emergência de quem aponta a câmera e nada acontece. A câmera
+       nativa de muito Android não detecta QR sozinha — testado em dois
+       aparelhos: só leu pelo Google Lens. Sem este endereço, essa pessoa
+       simplesmente some do funil na primeira etapa. */
+    .ad-endereco {
+      margin-top: 0.5em;
+      padding-top: 0.4em;
+      border-top: 0.08em dotted #C9C2B8;
+      font-size: 0.6em;
+      font-weight: 600;
+      text-align: center;
+      color: #8A7A66;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ad-endereco b { color: #1E1710; font-weight: 800; }
+
     /* ─── MODO DEMONSTRAÇÃO (sem endereço da roleta) ──────────────────── */
     /* A prévia antes ficava com altura zero, e a página parecia não ter
        aberto. Agora a arte aparece na hora, com o lugar do QR marcado.     */
@@ -367,10 +386,12 @@
 
         <div class="ad-campo">
           <label for="f-qr">Tamanho do QR</label>
+          <!-- Só duas opções: acima de 0,62 da altura o QR empurra a copy pra
+               fora do adesivo, então "Máximo" daria exatamente o mesmo que
+               "Grande" — três opções com dois resultados é mentira na tela. -->
           <select id="f-qr" class="input-field">
-            <option value="0.55" selected>Normal</option>
-            <option value="0.68">Grande</option>
-            <option value="0.80">Máximo</option>
+            <option value="0.55">Normal</option>
+            <option value="0.62" selected>Grande</option>
           </select>
           <div class="ajuda">Se o celular não estiver lendo, aumente aqui — ou use menos adesivos por folha. O que decide a leitura é o tamanho do módulo lá embaixo, não o do QR.</div>
         </div>
