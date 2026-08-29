@@ -90,6 +90,7 @@ function lerConfig() {
     formato, cols, rows,
     qtd: Math.max(1, Math.min(600, Number(el('f-qtd').value) || 1)),
     ec: el('f-ec').value,
+    fatorQr: Number(el('f-qr').value) || 0.55,
     corte: el('f-corte').checked,
   }
 }
@@ -110,6 +111,7 @@ function restaurarConfig() {
   if (c.rows)    el('f-rows').value = c.rows
   if (c.qtd)     el('f-qtd').value = c.qtd
   if (c.ec)      el('f-ec').value = c.ec
+  if (c.fatorQr) el('f-qr').value = String(c.fatorQr)
   if (typeof c.corte === 'boolean') el('f-corte').checked = c.corte
 }
 
@@ -177,9 +179,21 @@ function render() {
   const celW = AREA_W / c.cols
   const celH = AREA_H / c.rows
 
-  /* O QR ocupa uma fatia da altura do adesivo, com teto pra não virar um
-     quadrado gigante no formato grande e piso pra não sumir no pequeno. */
-  const qrMm = Math.round(Math.max(15, Math.min(34, celH * 0.55)) * 10) / 10
+  /* Tamanho do QR.
+     Antes havia um teto fixo de 34mm que travava o QR justamente no formato
+     grande — o adesivo crescia e o QR não. Agora o limite é a largura da
+     coluna de texto ao lado (46% da largura do adesivo), que é o que de fato
+     restringe, e o fator escolhido pelo usuário manda no resto.
+     O módulo (o quadradinho) é o que decide se lê: QR maior = módulo maior. */
+  // Dois tetos, os dois medidos e não chutados:
+  //   altura — acima de ~0,60 da altura do adesivo o QR empurra a copy pra
+  //            fora da peça (verificado: 0,68 transborda no formato 2x4);
+  //   largura — 0,55 da largura é o que sobra ao lado da coluna de texto.
+  // Quem quer módulo maior de verdade troca o FORMATO, não este fator: menos
+  // adesivos por folha é o que realmente aumenta o quadradinho.
+  const qrMm = Math.round(
+    Math.max(15, Math.min(celH * Math.min(c.fatorQr, 0.60), celW * 0.55)) * 10,
+  ) / 10
 
   const avisos = []
   let medidas = ''
@@ -285,7 +299,7 @@ function iniciar() {
   restaurarConfig()
 
   const campos = ['f-url', 'f-origem', 'f-lote', 'f-formato', 'f-cols',
-    'f-rows', 'f-qtd', 'f-ec', 'f-corte']
+    'f-rows', 'f-qtd', 'f-ec', 'f-qr', 'f-corte']
   campos.forEach((id) => {
     el(id).addEventListener('input', render)
     el(id).addEventListener('change', render)

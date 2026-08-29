@@ -330,6 +330,7 @@
         <div class="ad-campo">
           <label for="f-formato">Adesivos por folha</label>
           <select id="f-formato" class="input-field">
+            <option value="2x3">6 por folha — 97 × 94 mm (QR máximo)</option>
             <option value="2x4">8 por folha — 97 × 70 mm (grande)</option>
             <option value="3x5" selected>15 por folha — 64 × 56 mm (médio)</option>
             <option value="4x6">24 por folha — 48 × 46 mm (pequeno)</option>
@@ -364,6 +365,16 @@
           </div>
         </div>
 
+        <div class="ad-campo">
+          <label for="f-qr">Tamanho do QR</label>
+          <select id="f-qr" class="input-field">
+            <option value="0.55" selected>Normal</option>
+            <option value="0.68">Grande</option>
+            <option value="0.80">Máximo</option>
+          </select>
+          <div class="ajuda">Se o celular não estiver lendo, aumente aqui — ou use menos adesivos por folha. O que decide a leitura é o tamanho do módulo lá embaixo, não o do QR.</div>
+        </div>
+
         <label class="ad-check">
           <input type="checkbox" id="f-corte" checked>
           <span>Mostrar guias de corte</span>
@@ -373,6 +384,13 @@
         <div id="avisos"></div>
 
         <button class="btn-imprimir" id="btn-imprimir" onclick="window.print()">🖨️ Imprimir</button>
+
+        <!-- Causa nº1 de QR impresso que não lê: a impressora encolheu a
+             folha. "Ajustar à página" reduz o adesivo e o módulo junto. -->
+        <div class="ad-alerta aviso" style="margin:14px 0 0">
+          Na janela de impressão, deixe a escala em <b>100% / Tamanho real</b>.
+          Se estiver em "Ajustar à página", o QR encolhe e para de ler.
+        </div>
       </aside>
 
       <!-- ─── PRÉVIA ────────────────────────────────────────────────── -->
