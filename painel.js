@@ -1195,7 +1195,12 @@ async function edSalvar() {
     avisar(
       `✅ Pedido #${data.numeroPedido} atualizado.` +
       (mudouTotal ? ` Total: R$ ${fmt(antes)} → R$ ${fmt(agora)}` : '') +
-      (data.reimprimir ? ' · nota nova vai sair na impressora' : '')
+      // Mexer nos itens de um combo desmancha o pacote: o cliente passa a
+      // pagar o avulso e perde a entrega subsidiada. Precisa ficar visível na
+      // hora, não descoberto depois no fechamento do caixa.
+      (data.comboPerdido ? ' ⚠️ o combo foi desfeito (os itens não batem mais com o pacote) — preço voltou pro avulso' : '') +
+      (data.reimprimir ? ' · nota nova vai sair na impressora' : ''),
+      data.comboPerdido ? 'erro' : 'ok'
     )
 
     fecharEditor()
@@ -1926,6 +1931,11 @@ const NP = {
   // Marmitex sendo montada agora (null = nenhuma). Fica fora de NP.itens
   // porque só entra no pedido depois de confirmar as escolhas.
   montando: null,
+  // Combos prontos (Almoço Resolvido, Almoço de Dois, Mesa Cheia). Com
+  // comboId preenchido, o carrinho É o pacote: o preço passa a ser o fechado
+  // e a entrega ganha o subsídio.
+  combos: [],
+  comboId: null,
   form: { telefone: '', nome: '', endereco: '', tipoEntrega: 'delivery', pagamento: 'pix', trocoPara: '', observacao: '', aplicarCupom: true, canal: 'balcao', taxaEntrega: '' }
 }
 
@@ -2005,6 +2015,7 @@ async function abrirNovoPedido() {
   NP.clienteId = null
   NP.clienteAchado = null
   NP.montando = null
+  NP.comboId = null
   NP.busca = ''
   NP.form = { telefone: '', nome: '', endereco: '', tipoEntrega: 'delivery', pagamento: 'pix', trocoPara: '', observacao: '', aplicarCupom: true, canal: 'balcao', taxaEntrega: '' }
 
@@ -2018,6 +2029,14 @@ async function abrirNovoPedido() {
       return
     }
     NP.produtos = data || []
+  }
+
+  // Combos vêm do banco (mesma fonte do agente do WhatsApp): se mudar lá,
+  // muda aqui, sem ninguém precisar lembrar de atualizar o painel também.
+  if (!NP.combos.length) {
+    const { data: combos, error: erroCombos } = await sb.rpc('painel_combos_ativos')
+    if (erroCombos) console.error('painel_combos_ativos', erroCombos)
+    NP.combos = combos || []
   }
 
   NP.categoriaAtiva = npCategorias()[0] || null
@@ -2050,6 +2069,102 @@ async function npCarregarCardapioDia() {
     acompanhamentos: listaAtiva.filter(i => i.porc_categoria !== 'carne').map(i => i.nome)
   }
   return NP.cardapio
+}
+
+/* ─── COMBOS PRONTOS ─────────────────────────────────
+   Lançar "Almoço de Dois" no balcão eram 6 toques e ainda dependia de alguém
+   lembrar o preço fechado. Agora é um toque: o carrinho é trocado pela
+   composição do combo e o preço passa a ser o do pacote.
+
+   A composição vem do banco (painel_combos_ativos), não escrita aqui: se o
+   combo mudar, muda nos dois — no agente do WhatsApp e no painel — sem
+   ninguém precisar lembrar de atualizar o segundo. */
+function npRenderCombos() {
+  if (!NP.combos.length) return ''
+
+  const cards = NP.combos.map(c => {
+    const composicao = c.itens
+      .map(i => `${i.quantidade}x ${i.nome}`)
+      .join(' + ')
+    const ativo = NP.comboId === c.id
+    return `
+      <button type="button" class="np-combo ${ativo ? 'ativo' : ''}" onclick="npAplicarCombo('${c.id}')">
+        <span class="np-combo-topo">
+          <span class="np-combo-nome">${c.nome}</span>
+          <span class="np-combo-preco">R$ ${fmt(c.preco)}</span>
+        </span>
+        <span class="np-combo-itens">${composicao}</span>
+        <span class="np-combo-frete">🛵 entrega por nossa conta${Number(c.subsidio_frete_max) ? ` (até R$ ${fmt(c.subsidio_frete_max)})` : ''}</span>
+      </button>`
+  }).join('')
+
+  return `
+    <div class="np-combos">
+      <div class="np-combos-titulo">🔥 Combos ${NP.comboId ? '<button type="button" class="np-combo-tirar" onclick="npTirarCombo()">✕ tirar combo</button>' : ''}</div>
+      ${cards}
+    </div>`
+}
+
+function npAplicarCombo(comboId) {
+  npCapturarForm()
+  const combo = NP.combos.find(c => c.id === comboId)
+  if (!combo) return
+
+  // Tocar no combo já aplicado desfaz — evita ter que caçar o "tirar combo".
+  if (NP.comboId === comboId) { npTirarCombo(); return }
+
+  // O carrinho vira EXATAMENTE a composição. O banco recusa o preço de pacote
+  // se os itens não baterem, então montar por cima do que já estava no
+  // carrinho daria erro só na hora de salvar — pior momento pra descobrir.
+  if (NP.itens.length && !confirm(`Aplicar "${combo.nome}"?\n\nOs itens que já estão no carrinho serão substituídos pela composição do combo.`)) return
+
+  NP.montando = null
+  NP.comboId = combo.id
+  NP.itens = combo.itens.map(i => {
+    const produto = NP.produtos.find(p => p.id === i.produto_id)
+    return {
+      produto_id: i.produto_id,
+      nome: (produto?.nome || i.nome).trim(),
+      preco: produto ? precoProduto(produto) : 0,
+      quantidade: i.quantidade,
+      observacao: null,
+      doCombo: true,
+    }
+  })
+
+  renderNovoPedido()
+  const marmitas = NP.itens.filter(i => ehMarmitex(NP.produtos.find(p => p.id === i.produto_id) || {}))
+  if (marmitas.length) {
+    avisar(`${combo.nome} aplicado 🔥 Toque na marmita no carrinho pra escolher as misturas.`)
+  }
+}
+
+function npTirarCombo() {
+  NP.comboId = null
+  NP.itens = []
+  renderNovoPedido()
+}
+
+/* Escolher as misturas de uma marmita que já está no carrinho (veio de combo,
+   ou foi adicionada sem mistura). Sem isto, marmita de combo iria pra cozinha
+   sem carne nem acompanhamento escolhidos. */
+function npMisturasDoItem(idx) {
+  npCapturarForm()
+  const item = NP.itens[idx]
+  if (!item) return
+  const produto = NP.produtos.find(p => p.id === item.produto_id)
+  if (!produto || !ehMarmitex(produto)) return
+
+  // Tira UMA unidade desta linha e abre a montagem pra ela. Ao confirmar,
+  // npConfirmarMarmitex devolve essa unidade como linha própria, com a
+  // observação das misturas — cada marmita do combo pode ter a sua.
+  //
+  // A quantidade total por produto não muda, então a composição do combo
+  // continua batendo com o que o banco espera.
+  if (item.quantidade > 1) item.quantidade -= 1
+  else NP.itens.splice(idx, 1)
+
+  npIniciarMarmitex(produto.id)
 }
 
 /* ─── MONTAGEM DA MARMITEX ───────────────────────── */
@@ -2168,12 +2283,25 @@ function npRemoverItem(idx) {
 // é painel_criar_pedido no banco — a tela nunca envia preço nem total.
 // Taxa de entrega é digitada pelo atendente (varia por bairro); sem valor
 // digitado, o banco usa o padrão cadastrado em info_restaurante.
+function npComboAtivo() {
+  return NP.combos.find(c => c.id === NP.comboId) || null
+}
+
 function npTotais() {
-  const subtotal = NP.itens.reduce((s, i) => s + i.preco * i.quantidade, 0)
+  const combo = npComboAtivo()
+  // Com combo o subtotal é o preço FECHADO do pacote. Somar os itens daria
+  // mais caro (R$ 31,00 contra R$ 29,90 no Almoço Resolvido) e o cliente que
+  // confere a conta acharia que tem erro.
+  const subtotal = combo
+    ? Number(combo.preco)
+    : NP.itens.reduce((s, i) => s + i.preco * i.quantidade, 0)
   const taxaDigitada = Number(String(NP.form.taxaEntrega).replace(',', '.'))
-  const taxa = NP.form.tipoEntrega === 'delivery'
+  const taxaCheia = NP.form.tipoEntrega === 'delivery'
     ? (Number.isFinite(taxaDigitada) && String(NP.form.taxaEntrega).trim() ? taxaDigitada : 0)
     : 0
+  // No combo a casa cobre a entrega até o teto do pacote.
+  const subsidio = combo ? Math.min(Number(combo.subsidio_frete_max) || 0, taxaCheia) : 0
+  const taxa = Math.max(0, taxaCheia - subsidio)
   const usarCupom = NP.form.aplicarCupom && NP.cupom
   const desconto = (usarCupom && NP.cupom.tipo !== 'brinde')
     ? Math.round(subtotal * (Number(NP.cupom.desconto_percentual) || 0)) / 100
@@ -2181,6 +2309,8 @@ function npTotais() {
   return {
     subtotal: Math.round(subtotal * 100) / 100,
     taxa,
+    taxaCheia,
+    subsidio: Math.round(subsidio * 100) / 100,
     desconto: Math.round(desconto * 100) / 100,
     total: Math.round((subtotal + taxa - desconto) * 100) / 100
   }
@@ -2228,6 +2358,7 @@ function npRenderCatalogo() {
 
   return `
     <div class="np-catalogo">
+      ${npRenderCombos()}
       <input type="search" id="np-busca" class="np-busca" placeholder="🔎 Buscar em todo o cardápio..."
              value="${NP.busca}" oninput="npBuscar(this.value)" autocomplete="off">
       <div class="np-cats">${abas}</div>
@@ -2310,11 +2441,17 @@ function npRenderMontagem() {
 function npRenderCarrinho() {
   const t = npTotais()
 
-  const linhas = NP.itens.map((i, idx) => `
+  const combo = npComboAtivo()
+
+  const linhas = NP.itens.map((i, idx) => {
+    const produto = NP.produtos.find(p => p.id === i.produto_id)
+    const marmitaSemMistura = produto && ehMarmitex(produto) && !i.observacao
+    return `
     <div class="np-item">
       <div class="np-item-info">
         <span class="np-item-nome">${i.nome}</span>
         ${i.observacao ? `<span class="np-item-obs">${i.observacao}</span>` : ''}
+        ${marmitaSemMistura ? `<button type="button" class="np-item-misturas" onclick="npMisturasDoItem(${idx})">🌶️ escolher misturas</button>` : ''}
       </div>
       <div class="np-item-dir">
         <div class="np-stepper">
@@ -2322,17 +2459,22 @@ function npRenderCarrinho() {
           <span>${i.quantidade}</span>
           <button type="button" onclick="npAlterarQtd(${idx}, 1)">+</button>
         </div>
-        <span class="np-item-preco">R$ ${fmt(i.preco * i.quantidade)}</span>
+        <span class="np-item-preco">${combo ? '<i>no combo</i>' : 'R$ ' + fmt(i.preco * i.quantidade)}</span>
         <button type="button" class="np-item-lixo" onclick="npRemoverItem(${idx})">🗑️</button>
       </div>
-    </div>`).join('')
+    </div>`
+  }).join('')
 
   return `
     <div class="np-carrinho-itens">
       ${linhas || '<p class="np-vazio">Nenhum item ainda. Toque nos produtos ao lado. →</p>'}
     </div>
     <div class="np-totais">
-      <div class="np-total-linha"><span>Subtotal</span><span>R$ ${fmt(t.subtotal)}</span></div>
+      <div class="np-total-linha">
+        <span>${combo ? `Combo — ${combo.nome}` : 'Subtotal'}</span>
+        <span>R$ ${fmt(t.subtotal)}</span>
+      </div>
+      ${t.subsidio > 0 ? `<div class="np-total-linha desconto"><span>Entrega por nossa conta</span><span>-R$ ${fmt(t.subsidio)}</span></div>` : ''}
       ${t.taxa > 0 ? `<div class="np-total-linha"><span>Taxa de entrega</span><span>R$ ${fmt(t.taxa)}</span></div>` : ''}
       ${t.desconto > 0 ? `<div class="np-total-linha desconto"><span>Desconto</span><span>-R$ ${fmt(t.desconto)}</span></div>` : ''}
       <div class="np-total-linha grande"><span>Total</span><span>R$ ${fmt(t.total)}</span></div>
@@ -2702,7 +2844,10 @@ async function npCriarPedido() {
       p_cupom_codigo: (f.aplicarCupom && NP.cupom) ? NP.cupom.codigo : null,
       p_troco_para: trocoPara,
       p_canal: f.canal || 'balcao',
-      p_taxa_entrega: taxaEntrega
+      p_taxa_entrega: taxaEntrega,
+      // O banco recusa o preço de pacote se os itens não baterem com a
+      // composição — a trava é lá, não aqui na tela.
+      p_combo_id: NP.comboId || null
     })
     if (error) throw error
 

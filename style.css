@@ -1146,3 +1146,53 @@ body::before {
 @media (max-width: 720px) {
   .barra-dia .btn-cancelados { margin-left: 0; }
 }
+
+/* ─── COMBOS NO LANCAMENTO MANUAL ─────────────────────────────────────────
+   Ficam ANTES da busca e das categorias: no balcao o combo e o caminho mais
+   rapido, e caminho rapido tem que estar na frente. */
+.np-combos {
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 10px; margin-bottom: 10px;
+  background: rgba(250,204,21,.07);
+  border: 1px solid rgba(250,204,21,.3); border-radius: 12px;
+}
+.np-combos-titulo {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 11.5px; font-weight: 900; letter-spacing: .05em;
+  text-transform: uppercase; color: var(--amarelo);
+}
+.np-combo-tirar {
+  padding: 3px 9px; border-radius: 7px; cursor: pointer;
+  font-size: 10.5px; font-weight: 800; text-transform: none; letter-spacing: 0;
+  background: transparent; color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+.np-combo-tirar:hover { color: #FCA5A5; border-color: rgba(248,113,113,.5); }
+
+.np-combo {
+  display: flex; flex-direction: column; gap: 3px; text-align: left;
+  padding: 9px 11px; border-radius: 10px; cursor: pointer;
+  background: rgba(255,255,255,.05); border: 1px solid var(--border);
+}
+.np-combo:hover { background: rgba(255,255,255,.1); border-color: var(--amarelo); }
+/* Combo aplicado fica obvio: e o que define o preco do pedido inteiro. */
+.np-combo.ativo {
+  background: rgba(250,204,21,.18); border-color: var(--amarelo);
+  box-shadow: inset 0 0 0 1px rgba(250,204,21,.35);
+}
+.np-combo-topo { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.np-combo-nome { font-size: 13.5px; font-weight: 800; color: var(--text); }
+.np-combo-preco { font-size: 14px; font-weight: 900; color: var(--amarelo); white-space: nowrap; }
+.np-combo-itens { font-size: 11.5px; color: var(--text-muted); line-height: 1.35; }
+.np-combo-frete { font-size: 11px; color: #6EE7B7; }
+
+/* Marmita no carrinho ainda sem carne/acompanhamento escolhidos. */
+.np-item-misturas {
+  align-self: flex-start; margin-top: 3px;
+  padding: 3px 8px; border-radius: 7px; cursor: pointer;
+  font-size: 11px; font-weight: 700;
+  background: rgba(250,204,21,.14); color: var(--amarelo);
+  border: 1px solid rgba(250,204,21,.4);
+}
+.np-item-misturas:hover { background: rgba(250,204,21,.26); }
+.np-item-preco i { font-style: normal; font-size: 11px; color: var(--text-muted); }
