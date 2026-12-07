@@ -94,7 +94,7 @@ async function carregarPedidos() {
     .select(`
       id, numero_pedido, status, tipo_entrega, endereco_entrega,
       forma_pagamento, troco_para, subtotal, taxa_entrega, desconto, total, observacao, canal,
-      created_at, updated_at,
+      created_at, updated_at, comprovante_path, pix_informado_em,
       clientes ( id, nome, telefone ),
       itens_pedido ( produto_id, nome_produto, quantidade, preco_unitario, total, observacao )
     `)
@@ -360,9 +360,13 @@ function renderPedidos() {
   if (loading) loading.style.display = 'none'
   if (!quadro) return
 
+  // PIX do cardápio só vai pra cozinha depois de conferido. A coluna aparece
+  // apenas quando tem pedido esperando, pra não roubar espaço do quadro.
+  const temPix = P.pedidos.some(p => normStatus(p.status) === 'aguardando_pix')
+  const base = temPix ? [{ chave: 'aguardando_pix', titulo: 'Aguardando PIX', emoji: '💸' }, ...COLUNAS] : COLUNAS
   const colunas = P.mostrarCancelados
-    ? [...COLUNAS, { chave: 'cancelado', titulo: 'Cancelados', emoji: '✕' }]
-    : COLUNAS
+    ? [...base, { chave: 'cancelado', titulo: 'Cancelados', emoji: '✕' }]
+    : base
 
   quadro.innerHTML = colunas.map(col => {
     const pedidos = P.pedidos.filter(p => normStatus(p.status) === col.chave)
@@ -421,6 +425,8 @@ async function kbSolta(ev, coluna) {
     avisar('Para cancelar, abra o pedido e use o botão Cancelar.', 'erro')
     return
   }
+  if (coluna === 'aguardando_pix') return
+  if (de === 'aguardando_pix') { await confirmarPix(id); return }
   await mudarStatus(id, coluna === 'entregue' ? 'entregue' : coluna)
 }
 
@@ -442,6 +448,13 @@ function cardPedido(p) {
 
   const acoes = botoesAcao(p)
 
+  // PIX do cardápio: mostra se o cliente já mandou o comprovante ou só disse
+  // que pagou — é isso que diz se vale abrir o app do banco agora.
+  const pixInfo = status === 'aguardando_pix'
+    ? `<div class="pc-troco pc-pix">${p.comprovante_path ? '📎 Comprovante enviado — conferir no banco'
+        : p.pix_informado_em ? '💸 Cliente copiou o PIX — conferir no banco' : '⏳ Esperando o cliente pagar'}</div>`
+    : ''
+
   // Dinheiro é o único caso em que o entregador precisa sair com troco no
   // bolso. Fica em destaque no card pra ninguém descobrir na porta do cliente.
   const troco = (pgto === 'dinheiro' && Number(p.troco_para) > 0)
@@ -462,7 +475,7 @@ function cardPedido(p) {
         <span class="pc-badge ${pgto === 'pix' ? 'pix' : ''}">${pgtoLabel(pgto)}</span>
         <span class="pc-badge">${canalLabel(p.canal)}</span>
       </div>
-      ${troco}
+      ${troco}${pixInfo}
       <div class="pc-itens">${itensTexto || '—'}</div>
       <div class="pc-total">R$ ${fmt(p.total)}</div>
       <div class="pc-actions" onclick="event.stopPropagation()">
@@ -476,6 +489,9 @@ function cardPedido(p) {
 function canalLabel(c) {
   switch ((c || '').toLowerCase()) {
     case 'whatsapp_anuncio':   return '📢 Anúncio'
+    case 'cardapio':           return '📱 Cardápio'
+    case 'cardapio_anuncio':   return '📢 Anúncio · cardápio'
+    case 'cardapio_whatsapp':  return '📱 Cardápio (link do WhatsApp)'
     case 'recompra':           return '🔁 Recompra'
     case 'whatsapp_organico':  return '💬 WhatsApp'
     case 'instagram':          return '📸 Instagram'
@@ -545,6 +561,7 @@ function statusLabel(s) {
   if (/entreg/.test(t)) return 'Finalizado'
   if (/saiu/.test(t)) return 'Saiu p/ entrega'
   if (/pronto/.test(t)) return 'Pronto'
+  if (t === 'aguardando_pix') return 'Aguardando PIX'
   if (/aguardando_prepar/.test(t)) return 'Pago · preparar'  // PIX confirmado
   if (/confirm/.test(t)) return 'Confirmado'
   if (/pend/.test(t)) return 'Novo pedido'
@@ -562,6 +579,7 @@ function normStatus(s) {
   if (/saiu/.test(t)) return 'saiu_entrega'
   if (/entreg/.test(t)) return 'entregue'
   if (/pronto/.test(t)) return 'pronto'
+  if (t === 'aguardando_pix') return 'aguardando_pix'  // antes do /aguard/ abaixo
   if (/aguard|pend|confirm/.test(t)) return 'pendente'  // novos: pendente, confirmado, aguardando_preparo
   if (/prepar/.test(t)) return 'preparando'
   return t
@@ -570,6 +588,7 @@ function normStatus(s) {
 function statusClass(s) {
   const n = normStatus(s)
   if (n === 'pendente') return 'novo'
+  if (n === 'aguardando_pix') return 'aguardando-pix'
   if (n === 'saiu_entrega') return 'pronto'
   return n
 }
@@ -586,6 +605,15 @@ function botoesAcao(p) {
   const id = p.id
   let html = ''
 
+  if (s === 'aguardando_pix') {
+    if (p.comprovante_path) {
+      html += `<a class="btn-status imprimir" href="${SUPABASE_URL}/storage/v1/object/public/comprovantes/${p.comprovante_path}" target="_blank" rel="noopener" title="Ver o comprovante que o cliente mandou">📎 Comprovante</a>`
+    }
+    html += `<button class="btn-status confirmar" onclick="confirmarPix('${id}')">✓ PIX conferido</button>`
+    html += `<button class="btn-status cancelar" onclick="mudarStatus('${id}','cancelado')">✕ Cancelar</button>`
+    return html
+  }
+
   if (/pend/i.test(s)) {
     html += `<button class="btn-status confirmar" onclick="mudarStatus('${id}','preparando')">✓ Confirmar</button>`
     html += `<button class="btn-status cancelar" onclick="mudarStatus('${id}','cancelado')">✕ Cancelar</button>`
@@ -600,6 +628,26 @@ function botoesAcao(p) {
 
   html += `<button class="btn-status imprimir" onclick="imprimirPedido('${id}')">🖨️</button>`
   return html
+}
+
+/* ─── PIX DO CARDÁPIO ───────────────────────────────
+   Pedido PIX do cardápio nasce em "aguardando_pix" e NÃO imprime. Quem confere
+   o dinheiro no banco toca aqui: a função do banco passa pra "pendente", solta
+   pra impressora (impresso=false) e conta a compra no cadastro do cliente —
+   por isso não é um update de status comum. */
+async function confirmarPix(id) {
+  const botoes = document.querySelectorAll(`[data-pedido-id="${id}"] .btn-status`)
+  botoes.forEach(b => { b.disabled = true; b.style.opacity = '.5' })
+  const { data, error } = await sb.rpc('painel_confirmar_pix', { p_pedido_id: id })
+  if (error) {
+    avisar(`❌ Não consegui confirmar o PIX.
+
+${error.message}`, 'erro')
+    botoes.forEach(b => { b.disabled = false; b.style.opacity = '1' })
+    return
+  }
+  avisar(`✅ PIX do pedido #${data?.numero ?? ''} conferido — foi pra cozinha e pra impressora.`)
+  await carregarPedidos()
 }
 
 /* ─── MUDAR STATUS ──────────────────────────────── */
